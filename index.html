@@ -1728,7 +1728,8 @@ let answered = null, options = [], animate = false;
 
 const $ = id => document.getElementById(id);
 const shuffle = a => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
-const cats = () => [...new Set(V.map(v => v.cat))];
+// Kyoko toujours en premier (c'est ce qu'on travaille en direct), puis les autres dans l'ordre du fichier
+const cats = () => { const l = [...new Set(V.map(v => v.cat))]; return l.includes('Kyoko') ? ['Kyoko', ...l.filter(c => c !== 'Kyoko')] : l; };
 const wordsInCat = () => activeCat === 'Toutes' ? V.map((_, i) => i) : V.map((_, i) => i).filter(i => V[i].cat === activeCat);
 
 // Clé de progression : le mot seul pour sa 1re occurrence (la progression existante est conservée),
@@ -1750,6 +1751,17 @@ function loadSRS() {
       saveSRS();
     }
   } catch (e) {}
+}
+// Mémorise la catégorie, le mode et l'option romaji pour la prochaine ouverture
+const PREFS_KEY = 'verbes-jp-prefs-v1';
+function savePrefs() { try { localStorage.setItem(PREFS_KEY, JSON.stringify({ cat: activeCat, mode: mode, romaji: showRomaji })); } catch (e) {} }
+function loadPrefs() {
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PREFS_KEY) || 'null'); } catch (e) {}
+  if (p && (p.cat === 'Toutes' || cats().includes(p.cat))) activeCat = p.cat;
+  else if (!p && cats().includes('Kyoko')) activeCat = 'Kyoko';
+  if (p && ['jp2fr', 'fr2jp', 'quiz'].includes(p.mode)) mode = p.mode;
+  if (p && p.romaji) { showRomaji = true; const c = document.getElementById('showRomaji'); if (c) c.checked = true; }
 }
 function saveSRS() { try { localStorage.setItem(STORE_KEY, JSON.stringify(srs)); } catch (e) {} }
 
@@ -1841,9 +1853,11 @@ function renderCatbar() {
   const bar = $('catbar');
   if (list.length <= 1) { bar.style.display = 'none'; bar.innerHTML = ''; return; }
   bar.style.display = 'flex';
-  const all = ['Toutes', ...list];
+  const all = list[0] === 'Kyoko' ? ['Kyoko', 'Toutes', ...list.slice(1)] : ['Toutes', ...list];
   bar.innerHTML = all.map(c => '<button data-cat="' + c + '" aria-pressed="' + (c === activeCat) + '">' + c + '</button>').join('');
-  bar.querySelectorAll('button').forEach(b => b.onclick = () => { activeCat = b.dataset.cat; startSession(false); });
+  bar.querySelectorAll('button').forEach(b => b.onclick = () => { activeCat = b.dataset.cat; savePrefs(); startSession(false); });
+  const cur = bar.querySelector('button[aria-pressed="true"]');
+  if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
 }
 
 function bucket(stage) { return stage === 0 ? 'red' : stage <= 3 ? 'yellow' : 'green'; }
@@ -1959,8 +1973,8 @@ function render() {
 }
 function flip() { flipped = !flipped; animate = true; render(); }
 
-document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.mode; flipped = false; answered = null; buildOptions(); render(); });
-$('showRomaji').onchange = e => { showRomaji = e.target.checked; render(); };
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.mode; savePrefs(); flipped = false; answered = null; buildOptions(); render(); });
+$('showRomaji').onchange = e => { showRomaji = e.target.checked; savePrefs(); render(); };
 $('reset').onclick = () => { srs = {}; saveSRS(); startSession(true); };
 document.addEventListener('keydown', e => {
   if (mode === 'quiz' || !queue.length) return;
@@ -1970,6 +1984,7 @@ document.addEventListener('keydown', e => {
 });
 
 loadSRS();
+loadPrefs();
 renderCatbar();
 startSession(false);
 </script>
