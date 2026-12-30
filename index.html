@@ -20,7 +20,7 @@
   :root {
     --bg:#E8EEF3; --surface:#FFFFFF; --ink:#1D2B53; --muted:#5B6884; --line:#C6D2DF;
     --ok:#2F6B45; --okbg:#D9EDE0; --again:#8E3358; --againbg:#F3DCE6;
-    --warn:#8A6A1A; --warnbg:#F3E6C2;
+    --warn:#8A6A1A; --know:#2F6F9F; --warnbg:#F3E6C2;
     --track:#D3DDE8; --gold:#A9772E; --goldbg:#F3E6CF;
     box-sizing: border-box;
     padding-top: env(safe-area-inset-top, 0px);
@@ -30,14 +30,14 @@
     :root:not([data-theme="light"]) {
       --bg:#0F1628; --surface:#19233F; --ink:#EAF0FA; --muted:#9BA9C7; --line:#2B3A5E;
       --ok:#86C99C; --okbg:#1E3A2B; --again:#E9A0BC; --againbg:#40223A;
-      --warn:#E3C566; --warnbg:#3D3418;
+      --warn:#E3C566; --know:#8DB8E8; --warnbg:#3D3418;
       --track:#243255; --gold:#E3C07D; --goldbg:#3D3018;
     }
   }
   :root[data-theme="dark"] {
     --bg:#0F1628; --surface:#19233F; --ink:#EAF0FA; --muted:#9BA9C7; --line:#2B3A5E;
     --ok:#86C99C; --okbg:#1E3A2B; --again:#E9A0BC; --againbg:#40223A;
-    --warn:#E3C566; --warnbg:#3D3418;
+    --warn:#E3C566; --know:#8DB8E8; --warnbg:#3D3418;
     --track:#243255; --gold:#E3C07D; --goldbg:#3D3018;
   }
   html { scroll-padding-top: env(safe-area-inset-top, 0px); }
@@ -68,7 +68,11 @@
   .segbar i { display: block; height: 100%; }
   .seg-red { background: var(--again); }
   .seg-yellow { background: var(--warn); }
+  .seg-know { background: var(--know); }
   .seg-green { background: var(--ok); }
+  .global { margin-top: 12px; }
+  .global .gline { display:flex; justify-content:space-between; align-items:baseline; font-size:13px; color:var(--muted); margin-bottom:5px; }
+  .global .gline b { font-size:15px; color:var(--ink); }
   .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .legend i { width: 9px; height: 9px; border-radius: 99px; display: inline-block; }
@@ -160,8 +164,9 @@
   </div>
 
   <div class="progress">
-    <div class="segbar"><i class="seg-red" id="segRed"></i><i class="seg-yellow" id="segYellow"></i><i class="seg-green" id="segGreen"></i></div>
+    <div class="segbar"><i class="seg-red" id="segRed"></i><i class="seg-yellow" id="segYellow"></i><i class="seg-know" id="segKnow"></i><i class="seg-green" id="segGreen"></i></div>
     <div class="meta"><span id="known"></span><span id="left"></span></div>
+    <div class="global" id="globalProg"></div>
   </div>
 
   <div id="stage"></div>
@@ -1735,7 +1740,7 @@ const wordsInCat = () => activeCat === 'Toutes' ? V.map((_, i) => i) : V.map((_,
 // Clé de progression : le mot seul pour sa 1re occurrence (la progression existante est conservée),
 // « catégorie|mot » pour une même carte présente dans une 2e catégorie (progression indépendante).
 const KEYS = (() => { const seen = new Set(); return V.map(v => { if (!seen.has(v.w)) { seen.add(v.w); return v.w; } return v.cat + '|' + v.w; }); })();
-function ensure(i) { const k = KEYS[i]; if (!srs[k]) srs[k] = { stage: 0, next: 0 }; return srs[k]; }
+function ensure(i) { const k = KEYS[i]; if (!srs[k]) srs[k] = { stage: 0, next: 0 }; const e = srs[k]; if (e.pstage === undefined) { e.pstage = 0; e.pnext = 0; } return e; }
 
 function loadSRS() {
   try {
@@ -1765,25 +1770,31 @@ function loadPrefs() {
 }
 function saveSRS() { try { localStorage.setItem(STORE_KEY, JSON.stringify(srs)); } catch (e) {} }
 
-function isDue(i) { return ensure(i).next <= Date.now(); }
+// Deux sens suivis séparément : « reconnaissance » (japonais → français, quiz) et « production » (français → japonais)
+const isProd = () => mode === 'fr2jp';
+const LEVEL_OK = 4; // palier à partir duquel un sens est considéré acquis
+function isDue(i) { const s = ensure(i); return (isProd() ? s.pnext : s.next) <= Date.now(); }
 function markCorrect(i) {
   const s = ensure(i);
-  s.stage = Math.min(s.stage + 1, 5);
-  s.next = Date.now() + INTERVAL_DAYS[s.stage] * DAY;
+  if (isProd()) { s.pstage = Math.min(s.pstage + 1, 5); s.pnext = Date.now() + INTERVAL_DAYS[s.pstage] * DAY; }
+  else { s.stage = Math.min(s.stage + 1, 5); s.next = Date.now() + INTERVAL_DAYS[s.stage] * DAY; }
   saveSRS();
 }
 function markWrong(i) {
   const s = ensure(i);
-  s.stage = 0;
-  s.next = Date.now();
+  // une erreur fait seulement redescendre d'un palier
+  if (isProd()) { s.pstage = Math.max(s.pstage - 1, 0); s.pnext = Date.now(); }
+  else { s.stage = Math.max(s.stage - 1, 0); s.next = Date.now(); }
   saveSRS();
 }
 function stageLabel(i) {
-  const s = ensure(i).stage;
-  return s >= 5 ? 'maîtrisé' : s === 0 ? 'nouveau' : 'palier ' + s;
+  const e = ensure(i), s = isProd() ? e.pstage : e.stage;
+  return s >= LEVEL_OK ? (isProd() ? 'maîtrisé' : 'su') : s === 0 ? 'nouveau' : 'palier ' + s;
 }
 
+let queueProd = false;
 function startSession(forceAll) {
+  queueProd = isProd();
   const pool = wordsInCat();
   queue = shuffle(forceAll ? pool : pool.filter(isDue));
   flipped = false; answered = null; buildOptions(); render();
@@ -1860,34 +1871,48 @@ function renderCatbar() {
   if (cur && cur.scrollIntoView) { try { cur.scrollIntoView({ block: 'nearest', inline: 'center' }); } catch (e) {} }
 }
 
-function bucket(stage) { return stage === 0 ? 'red' : stage <= 3 ? 'yellow' : 'green'; }
+// rouge : pas commencé · jaune : en cours · bleu : su (japonais → français) · vert : maîtrisé (dans les deux sens)
+function bucketOf(i) {
+  const e = ensure(i);
+  if (e.stage >= LEVEL_OK && e.pstage >= LEVEL_OK) return 'green';
+  if (e.stage >= LEVEL_OK) return 'know';
+  return (e.stage > 0 || e.pstage > 0) ? 'yellow' : 'red';
+}
 function statsFor(indices) {
-  const r = { red: 0, yellow: 0, green: 0, total: indices.length };
-  indices.forEach(i => { r[bucket(ensure(i).stage)]++; });
+  const r = { red: 0, yellow: 0, know: 0, green: 0, total: indices.length };
+  indices.forEach(i => { r[bucketOf(i)]++; });
   return r;
 }
+// progression globale : chaque carte vaut 10 points (5 paliers dans chaque sens)
+function scoreFor(indices) {
+  let p = 0; indices.forEach(i => { const e = ensure(i); p += e.stage + e.pstage; });
+  return indices.length ? p / (indices.length * 10) * 100 : 0;
+}
+const fmtPct = x => (x <= 0 ? '0' : x < 1 ? x.toFixed(2) : x < 10 ? x.toFixed(1) : String(Math.round(x))).replace('.', ',');
 function segbarHTML(s) {
   const pct = k => s.total ? (s[k] / s.total * 100) : 0;
   return '<div class="segbar"><i class="seg-red" style="width:' + pct('red') + '%"></i>' +
     '<i class="seg-yellow" style="width:' + pct('yellow') + '%"></i>' +
+    '<i class="seg-know" style="width:' + pct('know') + '%"></i>' +
     '<i class="seg-green" style="width:' + pct('green') + '%"></i></div>';
 }
 function renderStats() {
   const st = $('stage');
   const all = V.map((_, i) => i);
   const overall = statsFor(all);
-  const pctGreen = overall.total ? Math.round(overall.green / overall.total * 100) : 0;
+  const pctGreen = fmtPct(scoreFor(all));
   let h = '<div class="stats">';
-  h += '<div class="stat-overall"><div class="pct">' + pctGreen + '%</div><div class="pct-label">maîtrisé sur ' + overall.total + ' mots au total</div>' +
+  h += '<div class="stat-overall"><div class="pct">' + pctGreen + '%</div><div class="pct-label">de progression sur ' + overall.total + ' cartes au total</div>' +
     segbarHTML(overall) +
     '<div class="legend"><span><i style="background:var(--again)"></i>' + overall.red + ' pas encore su</span>' +
     '<span><i style="background:var(--warn)"></i>' + overall.yellow + ' en cours</span>' +
-    '<span><i style="background:var(--ok)"></i>' + overall.green + ' maîtrisé</span></div></div>';
+    '<span><i style="background:var(--know)"></i>' + overall.know + ' su (japonais → français)</span>' +
+    '<span><i style="background:var(--ok)"></i>' + overall.green + ' maîtrisé (dans les 2 sens)</span></div></div>';
   h += '<div class="stat-cats">';
   cats().forEach(c => {
     const idx = V.map((_, i) => i).filter(i => V[i].cat === c);
     const s = statsFor(idx);
-    const p = s.total ? Math.round(s.green / s.total * 100) : 0;
+    const p = fmtPct(scoreFor(idx));
     h += '<div class="stat-row"><div class="top"><b>' + c + '</b><span>' + p + '% · ' + s.total + ' mots</span></div>' + segbarHTML(s) + '</div>';
   });
   h += '</div></div>';
@@ -1906,15 +1931,19 @@ function render() {
   const pct = k => s.total ? (s[k] / s.total * 100) : 0;
   $('segRed').style.width = pct('red') + '%';
   $('segYellow').style.width = pct('yellow') + '%';
+  $('segKnow').style.width = pct('know') + '%';
   $('segGreen').style.width = pct('green') + '%';
-  $('known').textContent = s.green + ' maîtrisé' + (s.green > 1 ? 's' : '') + ' · ' + s.yellow + ' en cours · ' + s.red + ' à démarrer';
+  const allIdx = V.map((_, i) => i), gs = statsFor(allIdx), gp = scoreFor(allIdx);
+  $('globalProg').innerHTML = '<div class="gline"><span>Toute l\'app · <b>' + fmtPct(gp) + ' %</b> de progression</span><span>' + gs.green + ' maîtrisé' + (gs.green > 1 ? 's' : '') + ' · ' + gs.know + ' su' + (gs.know > 1 ? 's' : '') + ' · ' + allIdx.length + ' cartes</span></div>' +
+    '<div class="bar"><i style="width:' + Math.max(gp, gp > 0 ? 1.5 : 0) + '%"></i></div>';
+  $('known').textContent = s.green + ' maîtrisé' + (s.green > 1 ? 's' : '') + ' · ' + s.know + ' su' + (s.know > 1 ? 's' : '') + ' · ' + s.yellow + ' en cours · ' + s.red + ' à démarrer';
   $('left').textContent = queue.length ? queue.length + (queue.length > 1 ? ' cartes à revoir' : ' carte à revoir') : '';
 
   const st = $('stage');
   if (!queue.length) {
     const remaining = s.total - s.green;
     st.innerHTML = '<div class="card done" style="cursor:default"><div class="kanji">' + (remaining ? '頑張って' : 'よくできました') + '</div>' +
-      '<p>' + (remaining ? 'Bien joué — ' + s.yellow + ' mot(s) en cours d\'apprentissage, ' + s.green + ' maîtrisé(s). Reviens dans quelques jours : les mots reconnus reviendront automatiquement pour se fixer en mémoire durable.' : 'Tous les mots de cette sélection sont maîtrisés !') + '</p></div>' +
+      '<p>' + (remaining ? 'Bien joué — ' + (s.yellow + s.know) + ' mot(s) en cours d\'apprentissage, ' + s.green + ' maîtrisé(s). Reviens dans quelques jours : les mots reconnus reviendront automatiquement pour se fixer en mémoire durable.' : 'Tous les mots de cette sélection sont maîtrisés !') + '</p></div>' +
       '<div class="actions"><button class="btn know" id="all" style="grid-column:1/-1">Tout repasser en revue quand même</button></div>';
     $('all').onclick = () => startSession(true);
     return;
@@ -1973,7 +2002,7 @@ function render() {
 }
 function flip() { flipped = !flipped; animate = true; render(); }
 
-document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.mode; savePrefs(); flipped = false; answered = null; buildOptions(); render(); });
+document.querySelectorAll('#modes button').forEach(b => b.onclick = () => { mode = b.dataset.mode; savePrefs(); flipped = false; answered = null; if (mode !== 'stats' && queueProd !== isProd()) { startSession(false); return; } buildOptions(); render(); });
 $('showRomaji').onchange = e => { showRomaji = e.target.checked; savePrefs(); render(); };
 $('reset').onclick = () => { srs = {}; saveSRS(); startSession(true); };
 document.addEventListener('keydown', e => {
