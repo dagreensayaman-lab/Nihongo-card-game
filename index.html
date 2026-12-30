@@ -72,7 +72,8 @@
   .seg-green { background: var(--ok); }
   .global { margin-top: 12px; }
   .global .gline { display:flex; justify-content:space-between; align-items:baseline; font-size:13px; color:var(--muted); margin-bottom:5px; }
-  .global .gline b { font-size:15px; color:var(--ink); }
+  .global .gcount { font-size:13px; color:var(--muted); margin-top:6px; }
+  .meta b, .global .gline b { font-size:15px; color:var(--ink); }
   .legend { display: flex; gap: 16px; margin-top: 10px; font-size: 12px; color: var(--muted); flex-wrap: wrap; }
   .legend span { display: inline-flex; align-items: center; gap: 5px; }
   .legend i { width: 9px; height: 9px; border-radius: 99px; display: inline-block; }
@@ -1934,9 +1935,12 @@ function render() {
   $('segKnow').style.width = pct('know') + '%';
   $('segGreen').style.width = pct('green') + '%';
   const allIdx = V.map((_, i) => i), gs = statsFor(allIdx), gp = scoreFor(allIdx);
-  $('globalProg').innerHTML = '<div class="gline"><span>Toute l\'app · <b>' + fmtPct(gp) + ' %</b> de progression</span><span>' + gs.green + ' maîtrisé' + (gs.green > 1 ? 's' : '') + ' · ' + gs.know + ' su' + (gs.know > 1 ? 's' : '') + ' · ' + allIdx.length + ' cartes</span></div>' +
+  $('globalProg').innerHTML = '<div class="gline"><span>Toute l\'app · <b>' + fmtPct(gp) + ' %</b> de progression · ' + allIdx.length + ' cartes</span></div>' +
+    '<div class="bar"><i style="width:' + Math.max(gp, gp > 0 ? 1.5 : 0) + '%"></i></div>' +
+    '<div class="gcount">' + cnt(gs) + '</div>';
     '<div class="bar"><i style="width:' + Math.max(gp, gp > 0 ? 1.5 : 0) + '%"></i></div>';
-  $('known').textContent = s.green + ' maîtrisé' + (s.green > 1 ? 's' : '') + ' · ' + s.know + ' su' + (s.know > 1 ? 's' : '') + ' · ' + s.yellow + ' en cours · ' + s.red + ' à démarrer';
+  const cnt = t => t.green + ' maîtrisé' + (t.green > 1 ? 's' : '') + ' · ' + t.know + ' su' + (t.know > 1 ? 's' : '') + ' · ' + t.yellow + ' en cours · ' + t.red + ' à démarrer';
+  $('known').innerHTML = '<b>' + (activeCat === 'Toutes' ? 'Toutes les cartes' : activeCat) + '</b> · ' + s.total + ' cartes<br>' + cnt(s);
   $('left').textContent = queue.length ? queue.length + (queue.length > 1 ? ' cartes à revoir' : ' carte à revoir') : '';
 
   const st = $('stage');
