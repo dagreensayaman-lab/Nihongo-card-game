@@ -1897,6 +1897,7 @@ function segbarHTML(s) {
     '<i class="seg-know" style="width:' + pct('know') + '%"></i>' +
     '<i class="seg-green" style="width:' + pct('green') + '%"></i></div>';
 }
+const cnt = t => t.green + ' maîtrisé' + (t.green > 1 ? 's' : '') + ' · ' + t.know + ' su' + (t.know > 1 ? 's' : '') + ' · ' + t.yellow + ' en cours · ' + t.red + ' à démarrer';
 function renderStats() {
   const st = $('stage');
   const all = V.map((_, i) => i);
@@ -1939,7 +1940,6 @@ function render() {
     '<div class="bar"><i style="width:' + Math.max(gp, gp > 0 ? 1.5 : 0) + '%"></i></div>' +
     '<div class="gcount">' + cnt(gs) + '</div>';
     '<div class="bar"><i style="width:' + Math.max(gp, gp > 0 ? 1.5 : 0) + '%"></i></div>';
-  const cnt = t => t.green + ' maîtrisé' + (t.green > 1 ? 's' : '') + ' · ' + t.know + ' su' + (t.know > 1 ? 's' : '') + ' · ' + t.yellow + ' en cours · ' + t.red + ' à démarrer';
   $('known').innerHTML = '<b>' + (activeCat === 'Toutes' ? 'Toutes les cartes' : activeCat) + '</b> · ' + s.total + ' cartes<br>' + cnt(s);
   $('left').textContent = queue.length ? queue.length + (queue.length > 1 ? ' cartes à revoir' : ' carte à revoir') : '';
 
